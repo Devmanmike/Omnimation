@@ -89,9 +89,9 @@ const TWEAKS = {
   soldier: { rotY: Math.PI, foot: 0.05 },
   xbot: { rotY: Math.PI, foot: 0.05 },
   michelle: { foot: 0.03 },
-  horse: { lift: -0.06, height: 1.5, dist: 5.0, camY: 0.85 },
-  parrot: { lift: 0.78, height: 1.5, dist: 4.2, camY: 1.32 },
-  flamingo: { lift: 0.78, height: 1.5, dist: 4.2, camY: 1.32 },
+  horse: { lift: -0.06, height: 1.5, dist: 4.6, camY: 0.85 },
+  parrot: { lift: 0.52, height: 1.3, dist: 3.9, camY: 0.92 },
+  flamingo: { lift: 0.52, height: 1.3, dist: 4.2, camY: 0.92 },
 };
 
 const flatClips = [];
@@ -130,6 +130,7 @@ const state = {
   loop: true,
   autoOrbit: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   showGrid: true,
+  airborne: false,
   query: '',
 };
 
@@ -189,7 +190,7 @@ function initScene() {
   key.shadow.radius = 4;
   scene.add(key);
 
-  const rim = new THREE.DirectionalLight(0xc6f45a, 0.9);
+  const rim = new THREE.DirectionalLight(0xc6f45a, 0.5);
   rim.position.set(-3.4, 2.6, -3.6);
   scene.add(rim);
 
@@ -202,15 +203,18 @@ function initScene() {
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
   // stage floor
-  const floorGeo = new THREE.CircleGeometry(2.7, 64);
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x0a0d0c, roughness: 0.96, metalness: 0.02 });
+  const floorGeo = new THREE.CircleGeometry(3.4, 72);
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: 0x0a0d0b, roughness: 1, metalness: 0,
+    transparent: true, alphaMap: radialAlpha('#ffffff', '#000000'), depthWrite: false,
+  });
   const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = 0.001;
   floor.receiveShadow = true;
   scene.add(floor);
 
-  gridObj = new THREE.GridHelper(18, 18, 0x2e3632, 0x1c211f);
+  gridObj = new THREE.GridHelper(14, 14, 0x2e3632, 0x1c211f);
   gridObj.material.transparent = true;
   gridObj.material.opacity = 0.38;
   gridObj.material.depthWrite = false;
@@ -225,7 +229,7 @@ function initScene() {
   scene.add(ringInner);
 
   ringOuter = new THREE.Mesh(
-    new THREE.RingGeometry(2.34, 2.35, 128),
+    new THREE.RingGeometry(1.98, 1.99, 128),
     new THREE.MeshBasicMaterial({ color: 0xc6f45a, transparent: true, opacity: 0.14, side: THREE.DoubleSide })
   );
   ringOuter.rotation.x = -Math.PI / 2;
@@ -253,6 +257,20 @@ function initScene() {
   resize();
 
   animate();
+}
+
+function radialAlpha(inner, outer) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(128, 128, 10, 128, 128, 128);
+  g.addColorStop(0, inner);
+  g.addColorStop(0.22, inner);
+  g.addColorStop(1, outer);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c);
+  return t;
 }
 
 function radialTexture() {
@@ -450,6 +468,14 @@ function buildModel(pack, gltf, clipName, clipIndex) {
   current = { pack, clip, gltf, action, mixer, root: holder, duration: clip.duration };
 
   // reframe the camera when the file changes
+  const airborne = (tweak.lift || 0) > 0.4;
+  state.airborne = airborne;
+  ringInner.visible = state.showGrid && !airborne;
+  ringOuter.visible = state.showGrid && !airborne;
+  gridObj.visible = state.showGrid && !airborne;
+  els.grid.disabled = airborne;
+  els.grid.setAttribute('aria-pressed', String(state.showGrid && !airborne));
+
   if (lastFramedPack !== pack.id) {
     lastFramedPack = pack.id;
     controls.target.set(0, tweak.camY || 0.88, 0);
@@ -590,7 +616,7 @@ function codeSnippet(pack, index, clipName) {
     `<span class="k">import</span> * <span class="k">as</span> THREE <span class="k">from</span> <span class="s">'three'</span>;`,
     `<span class="k">import</span> { GLTFLoader } <span class="k">from</span> <span class="s">'three/addons/loaders/GLTFLoader.js'</span>;`,
     ``,
-    `<span class="c">// ${pack.file.toLowerCase()} — ${pack.clips.length} clips</span>`,
+    `<span class="c">// ${pack.file.toLowerCase()} — ${pack.clips.length} ${pack.clips.length === 1 ? 'clip' : 'clips'}</span>`,
     `<span class="k">const</span> gltf = <span class="k">await</span> <span class="k">new</span> GLTFLoader()`,
     `  .loadAsync(<span class="s">'${escapeHtml(url)}'</span>);`,
     ``,
@@ -699,7 +725,8 @@ els.orbit.addEventListener('click', () => {
 els.grid.addEventListener('click', () => {
   state.showGrid = !state.showGrid;
   gridObj.visible = state.showGrid;
-  ringOuter.visible = state.showGrid;
+  ringOuter.visible = state.showGrid && !state.airborne;
+  ringInner.visible = state.showGrid && !state.airborne;
   glow.visible = state.showGrid;
   els.grid.setAttribute('aria-pressed', String(state.showGrid));
 });
