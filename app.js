@@ -298,6 +298,25 @@ function resize() {
   renderer.render(scene, camera);
 }
 
+let lastFrameAt = 0;
+
+function drawFrame(dt) {
+  if (current && state.playing) {
+    current.mixer.update(dt * state.speed);
+    updateTimeline();
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  lastFrameAt = performance.now();
+}
+
+// Headless / backgrounded tabs can suspend rAF; keep the stage alive regardless.
+setInterval(() => {
+  if (!renderer || performance.now() - lastFrameAt < 400) return;
+  if (!document.querySelector('.canvas-wrap')) return;
+  drawFrame(Math.min(clock.getDelta(), 0.05));
+}, 250);
+
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -312,6 +331,7 @@ function animate() {
 
   controls.update();
   renderer.render(scene, camera);
+  lastFrameAt = performance.now();
 }
 
 /* ────────────────────────────────────────────────────────────
@@ -491,6 +511,10 @@ function buildModel(pack, gltf, clipName, clipIndex) {
   renderMeta(pack, clipName, clipIndex, clip);
   buildTicks(clip);
   updateTimeline();
+
+  // paint once right away so the model is visible even if rAF is throttled
+  renderer.render(scene, camera);
+  lastFrameAt = performance.now();
 }
 
 /* ────────────────────────────────────────────────────────────
